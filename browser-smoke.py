@@ -210,6 +210,8 @@ try:
   assert i.locator('.pair-code').inner_text()==j.locator('.pair-code').inner_text()
   for page in [i,j]:
    page.get_by_role('button',name='Verify code',exact=True).click()
+   expect(page.locator('#devices')).to_contain_text('Verified for this connection')
+  for page in [i,j]:
    page.get_by_role('button',name='Remember device',exact=True).click()
    expect(page.locator('#trustedList .history-row')).to_have_count(1)
    page.click('#leave'); page.reload()
