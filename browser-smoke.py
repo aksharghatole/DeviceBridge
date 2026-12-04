@@ -200,7 +200,8 @@ try:
   assert Path(restored.value.path()).read_bytes()==payload*8
   assert h.evaluate("async () => !(await recoveryTransaction('readonly',(store,done)=>{const req=store.get(recoverySlot);req.onsuccess=()=>done(req.result)}))")
   # Remember verified certificates across new rooms and reloads.
-  i=browser.new_page(); j=browser.new_page()
+  # Separate browser contexts model separate device storage and certificates.
+  identity_context=browser.new_context(); i=browser.new_page(); j=identity_context.new_page()
   for page in [i,j]:
    page.goto('http://localhost:3418'); page.check('#strictPairing'); page.check('#rememberIdentity'); page.on('dialog',lambda d:d.accept())
   i.fill('#name','Trusted laptop'); i.click('#create'); expect(i.locator('#roomCode')).not_to_have_text('')
