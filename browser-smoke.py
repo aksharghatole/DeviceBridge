@@ -215,12 +215,9 @@ try:
   persistent_identity=all('Saved browser certificate active' in page.locator('#identityStatus').inner_text() for page in [i,j])
   if persistent_identity:
    for page in [i,j]:
-    remember_button=page.get_by_role('button',name='Remember device',exact=True)
-    if remember_button.count():
-     remember_button.click()
-    else:
-     expect(page.locator('#devices')).to_contain_text('Recognized saved certificate')
+    page.get_by_role('button',name='Remember device',exact=True).click()
     expect(page.locator('#trustedList .history-row')).to_have_count(1)
+   for page in [i,j]:
     page.click('#leave'); page.reload()
     expect(page.locator('#rememberIdentity')).to_be_checked(); page.check('#strictPairing')
    i.click('#create'); expect(i.locator('#roomCode')).not_to_have_text('')
