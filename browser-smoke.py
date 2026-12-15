@@ -99,6 +99,14 @@ try:
   a.evaluate("() => { stream=window.diskDisconnectOriginalStream; }")
   expect(a.locator('#recipient option')).to_have_text('Phone',timeout=20000)
   expect(b.locator('#recipient option')).to_have_text('Laptop',timeout=20000)
+  # A fresh direct-save transfer after reconnect must deliver the complete payload.
+  b.evaluate("() => { window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('disk-reconnect-retry.bin',{create:true}); }")
+  a.set_input_files('#files',{'name':'disk-reconnect-retry.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
+  expect(b.locator('#activity .item').filter(has_text='disk-reconnect-retry.bin')).to_contain_text('Saved to disk',timeout=30000)
+  expect(a.locator('#activity .item').filter(has_text='disk-reconnect-retry.bin')).to_contain_text('Delivered',timeout=30000)
+  assert b.evaluate("async () => { const f=await (await (await navigator.storage.getDirectory()).getFileHandle('disk-reconnect-retry.bin')).getFile(); const bytes=new Uint8Array(await f.arrayBuffer()); return bytes.length===1048576 && bytes.every((v,i)=>v===i%256); }")
+  assert b.evaluate("() => checkpoints.size===0 && window.disconnectDiskAborts===1")
   # Interrupt a memory transfer after the receiver has retained a verified prefix.
   a.evaluate("() => { window.recoveryOriginalStats=transferStats; transferStats=(act,n,total,verb)=>{window.recoveryOriginalStats(act,n,total,verb); const p=Array.from(peers.values())[0],t=p?.sending; if(t?.f.name==='recover.bin' && !t.paused && !window.didRecoveryPause && n>=1048576){window.didRecoveryPause=true;togglePause(p,t);} }; }")
   a.set_input_files('#files',{'name':'recover.bin','mimeType':'application/octet-stream','buffer':payload*8})
