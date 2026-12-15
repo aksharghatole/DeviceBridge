@@ -92,7 +92,7 @@ try:
   a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
   expect(a.get_by_role('button',name='Resume',exact=True)).to_be_visible()
   b.evaluate("() => Array.from(peers.values())[0].dc.close()")
-  b.wait_for_function("window.disconnectDiskAborts===1")
+  b.wait_for_function("() => window.disconnectDiskAborts===1")
   expect(a.locator('#activity .item').filter(has_text='disk-disconnect.bin')).to_contain_text('cannot resume yet',timeout=20000)
   expect(a.locator('#activity .item').filter(has_text='disk-disconnect.bin')).not_to_contain_text('Delivered')
   assert b.evaluate("() => checkpoints.size===0")
