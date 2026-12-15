@@ -61,6 +61,18 @@ try:
   expect(b.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Saved to disk',timeout=30000)
   expect(a.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Delivered')
   assert b.evaluate("async () => { const f=await (await (await navigator.storage.getDirectory()).getFileHandle('disk-test.bin')).getFile(); const bytes=new Uint8Array(await f.arrayBuffer()); return bytes.length===4194304 && bytes.every((v,i)=>v===i%256); }")
+  # A failed disk close must abort the writer and never acknowledge delivery.
+  b.evaluate("() => { window.diskAbortCount=0; window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async()=>{},close:async()=>{throw new Error('synthetic close failure')},abort:async()=>{window.diskAbortCount++}})}); }")
+  a.set_input_files('#files',{'name':'disk-failure.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
+  expect(b.locator('#activity .item').filter(has_text='disk-failure.bin')).to_contain_text('Unable to finalize file',timeout=30000)
+  b.wait_for_function("window.diskAbortCount===1")
+  expect(a.locator('#activity .item').filter(has_text='disk-failure.bin')).not_to_contain_text('Delivered')
+  b.evaluate("() => { window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('disk-retry.bin',{create:true}); }")
+  a.set_input_files('#files',{'name':'disk-retry.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
+  expect(a.locator('#activity .item').filter(has_text='disk-retry.bin')).to_contain_text('Delivered',timeout=30000)
+  assert b.evaluate("async () => { const f=await (await (await navigator.storage.getDirectory()).getFileHandle('disk-retry.bin')).getFile(); const bytes=new Uint8Array(await f.arrayBuffer()); return bytes.length===1048576 && bytes.every((v,i)=>v===i%256); }")
   # Interrupt a memory transfer after the receiver has retained a verified prefix.
   a.evaluate("() => { window.recoveryOriginalStats=transferStats; transferStats=(act,n,total,verb)=>{window.recoveryOriginalStats(act,n,total,verb); const p=Array.from(peers.values())[0],t=p?.sending; if(t?.f.name==='recover.bin' && !t.paused && !window.didRecoveryPause && n>=1048576){window.didRecoveryPause=true;togglePause(p,t);} }; }")
   a.set_input_files('#files',{'name':'recover.bin','mimeType':'application/octet-stream','buffer':payload*8})
