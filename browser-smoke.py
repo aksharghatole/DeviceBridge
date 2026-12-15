@@ -140,6 +140,12 @@ try:
     assert z.read('sample-folder/nested/world.txt')==b'world'
   b.click('#clearHistory'); expect(b.locator('#savedHistory')).to_contain_text('No saved file history')
   a.set_input_files('#files',{'name':'decline.txt','mimeType':'text/plain','buffer':b'no'}); a.click('#sendFiles'); b.get_by_role('button',name='Decline',exact=True).click(); expect(a.locator('#activity')).to_contain_text('Declined or recipient busy'); b.click('#leave'); expect(b.locator('#sharedNote')).to_have_value(''); expect(a.locator('#recipient option')).to_have_text('No connected devices'); b.evaluate("navigator.serviceWorker.ready")
+  # A disconnected recipient must not consume newly queued files.
+  a.set_input_files('#files',{'name':'offline-queue.txt','mimeType':'text/plain','buffer':b'queued'})
+  expect(a.locator('#queueCount')).to_contain_text('1 selected')
+  expect(a.locator('#sendFiles')).to_be_disabled()
+  expect(a.locator('#queue')).to_contain_text('offline-queue.txt')
+  a.click('#clearQueue'); expect(a.locator('#queueCount')).to_have_text('No files selected')
   b.wait_for_function("navigator.serviceWorker.controller !== null")
   b.context.set_offline(True); b.reload(); expect(b.locator('#offlineBanner')).to_be_visible(); b.click('#create'); expect(b.locator('#notice')).to_contain_text('Connect to the internet')
   b.context.set_offline(False)
