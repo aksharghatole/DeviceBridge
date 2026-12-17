@@ -50,7 +50,7 @@ Default ICE configuration uses Google's public STUN endpoint. Some networks requ
 
 ## What's new in v2.0
 
-- Mobile-friendly workspace overview and focused device, send, notes, screen, watch and activity views. The recipient selector remains accessible in every view. Incoming requests are surfaced through an activity alert; active file requests are never hidden by search.
+- Mobile-friendly workspace overview and focused device, send, notes, screen, watch and activity views. The recipient selector remains accessible in every view. If the selected peer disconnects, the picker keeps its identity rather than silently switching. Wait for that peer to reconnect or explicitly choose a different device; queued files and text drafts stay available. Incoming requests are surfaced through an activity alert; active file requests are never hidden by search.
 - Queue size/count, clear selection, searchable finished activity, larger tap targets, keyboard focus and narrow-screen layout improvements.
 - Completed in-memory received files are capped at 512 MiB in aggregate per open room tab (excluding previews, queued files, ZIP generation and other browser overhead). Download and clear finished activity or use direct-to-disk receiving when supported.
 - Clear message drafts when leaving a room, release retained file references, fix screen picker cancellation, and prevent replacing local watch media after a viewer is ready.
