@@ -15,3 +15,14 @@ test('ZIP writer: stored entries, checksums, safe paths and duplicate names',asy
  assert.equal(bytes.readUInt16LE(bytes.length-12),2);
  await assert.rejects(makeZip([]),/Select/);
 });
+
+test('expired recovery does not prompt for a different recipient',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('function recoverSend('),source.indexOf('function diskAvailable('));
+ let callback, prompts=0, message='', now=0;
+ const room={};const peer={id:'old'},replacement={};
+ const context={session:room,Date:{now:()=>now},clearTimeout(){},failedSend(){},peers:new Map(),usable:p=>!!p,chosen:()=>replacement,confirm:()=>{prompts++;return true},notice:s=>{message=s},btn:(_,cb)=>cb};
+ require('node:vm').runInNewContext(fn+';recoverSend(peer,transfer,"Disconnected")',{...context,peer,transfer:{canRecover:true,integrity:true,sent:1,remotePersist:true,a:{actions:{prepend:cb=>{callback=cb}}}}});
+ now=300001;callback();
+ assert.equal(prompts,0);assert.match(message,/expired/);
+});
