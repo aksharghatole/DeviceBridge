@@ -18,3 +18,5 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 #trustedList .history-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#trustedList .history-row strong{flex:1;min-width:100px}#trustedList .history-row small{font-family:monospace}
+
+#recipientStatus:empty{margin:0}
