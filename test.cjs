@@ -26,3 +26,12 @@ test('expired recovery does not prompt for a different recipient',()=>{
  now=300001;callback();
  assert.equal(prompts,0);assert.match(message,/expired/);
 });
+
+
+test('ZIP writer avoids case and Unicode-normalization filename collisions',async()=>{
+ const {makeZip}=require('./public/zip.js');
+ const data=await makeZip(['Report.txt','report.TXT','caf\u00e9.txt','cafe\u0301.txt'].map(name=>({name,blob:new Blob([])})));
+ const bytes=Buffer.from(await data.arrayBuffer()),names=[];let offset=0;
+ while(bytes.readUInt32LE(offset)===0x04034b50){const length=bytes.readUInt16LE(offset+26);names.push(bytes.subarray(offset+30,offset+30+length).toString());offset+=30+length;}
+ assert.deepEqual(names,['Report.txt','report.TXT (2)','caf\u00e9.txt','cafe\u0301.txt (2)']);
+});
