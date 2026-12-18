@@ -10,11 +10,11 @@
   if(!Array.isArray(entries)||!entries.length||entries.length>COUNT)throw Error('Select 1–2,000 files.');
   if(entries.some(e=>!(e.blob instanceof Blob)))throw Error('Invalid archive input.');
   if(entries.reduce((n,e)=>n+e.blob.size,0)>CAP)throw Error('ZIP batch limit is 240 MiB.');
-  const local=[],central=[],used=new Set();let offset=0,centralSize=0;
+  const local=[],central=[],used=new Set(),nameKey=name=>name.normalize('NFC').toLowerCase();let offset=0,centralSize=0;
   for(let i=0;i<entries.length;i++){
    const {blob}=entries[i],base=safeName(entries[i].name);let name=base,k=2;
-   while(used.has(name))name=base+' ('+k+++')';
-   used.add(name);const nb=enc.encode(name);if(nb.length>4096)throw Error('File path too long.');
+   while(used.has(nameKey(name)))name=base+' ('+k+++')';
+   used.add(nameKey(name));const nb=enc.encode(name);if(nb.length>4096)throw Error('File path too long.');
    const sum=await crc(blob),size=blob.size,l=header(30),c=header(46);
    l.u32(0,0x04034b50);l.u16(4,20);l.u16(6,0x800);l.u16(12,33);l.u32(14,sum);l.u32(18,size);l.u32(22,size);l.u16(26,nb.length);
    c.u32(0,0x02014b50);c.u16(4,20);c.u16(6,20);c.u16(8,0x800);c.u16(14,33);c.u32(16,sum);c.u32(20,size);c.u32(24,size);c.u16(28,nb.length);c.u32(42,offset);
