@@ -35,3 +35,11 @@ test('ZIP writer avoids case and Unicode-normalization filename collisions',asyn
  while(bytes.readUInt32LE(offset)===0x04034b50){const length=bytes.readUInt16LE(offset+26);names.push(bytes.subarray(offset+30,offset+30+length).toString());offset+=30+length;}
  assert.deepEqual(names,['Report.txt','report.TXT (2)','caf\u00e9.txt','cafe\u0301.txt (2)']);
 });
+
+
+test('ZIP names avoid nonportable Windows components and traversal-like trailing spaces',()=>{
+ const {safeName}=require('./public/zip.js');
+ assert.equal(safeName('CON.txt/NUL/notes?.txt '),'_CON.txt/_NUL/notes_.txt');
+ assert.equal(safeName('.. /a./COM1.log'),'_/a/_COM1.log');
+ assert.equal(safeName('good/path.txt'),'good/path.txt');
+});
