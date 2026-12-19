@@ -3,7 +3,8 @@
 (function(root){
  const CAP=240*1024*1024, COUNT=2000, enc=new TextEncoder();
  const table=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;});
- function safeName(name){return String(name||'file').replace(/\\/g,'/').split('/').filter(p=>p&&p!=='.'&&p!=='..').map(p=>p.replace(/[\u0000-\u001f\u007f:]/g,'_').slice(0,200)).join('/')||'file';}
+ function safeComponent(part){let value=part.replace(/[\u0000-\u001f\u007f:<>"|?*]/g,'_').slice(0,200).replace(/[. ]+$/g,'');if(!value)value='_';if(/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(value))value='_'+value;return value;}
+ function safeName(name){return String(name||'file').replace(/\\/g,'/').split('/').filter(p=>p&&p!=='.'&&p!=='..').map(safeComponent).join('/')||'file';}
  async function crc(blob){let c=0xffffffff;for(let i=0;i<blob.size;i+=1048576){const b=new Uint8Array(await blob.slice(i,i+1048576).arrayBuffer());for(const n of b)c=table[(c^n)&255]^(c>>>8);}return (c^0xffffffff)>>>0;}
  function header(n){const bytes=new Uint8Array(n),d=new DataView(bytes.buffer);return {bytes,u16:(p,v)=>d.setUint16(p,v,true),u32:(p,v)=>d.setUint32(p,v,true)};}
  async function makeZip(entries,onProgress=()=>{}){
