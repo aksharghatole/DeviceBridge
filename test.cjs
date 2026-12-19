@@ -43,3 +43,18 @@ test('ZIP names avoid nonportable Windows components and traversal-like trailing
  assert.equal(safeName('.. /a./COM1.log'),'_/a/_COM1.log');
  assert.equal(safeName('good/path.txt'),'good/path.txt');
 });
+
+
+test('interrupted direct-to-disk receive cleans up even when writer abort fails',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
+ for(const failure of ['throw','reject']){
+  let aborts=0,deletions=0,finished=0,sent=[];
+  const r={id:'file',persist:true,chunks:[new Uint8Array(4)],a:{},writer:{abort(){aborts++;if(failure==='throw')throw Error('closed');return Promise.reject(Error('closed'));}}};
+  const p={receiving:r};
+  const ctx={p,r,clearTimeout(){},deleteLocalRecovery(){deletions++},send(_,message){sent.push(message.type)},finish(_,reason){finished++;assert.equal(reason,'Disconnected')}};
+  require('node:vm').runInNewContext(fn+';abortReceive(p,r,"Disconnected");abortReceive(p,r,"Disconnected")',ctx);
+  await Promise.resolve();assert.equal(p.receiving,null);assert.equal(r.aborted,true);assert.equal(r.chunks.length,0);
+  assert.equal(aborts,1);assert.equal(deletions,1);assert.equal(finished,1);assert.deepEqual(sent,['cancel']);
+ }
+});
