@@ -99,9 +99,8 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
   const context={m:{type:'end',id:'disk'},r,p,t:null,clearTimeout(){},crcHex:()=>'',abortReceive,
    finish(_,message){if(String(message).startsWith('Unable'))failures++;else successes++;events.push('finish:'+message);},
    progress(){},recordFile(){},send(_,message){events.push(message.type);},
-   abortReceive(p,r,reason){return vm.runInContext('abortReceive(p,r,reason)',contextWithArgs(p,r,reason));}};
-  function contextWithArgs(peer,receiver,reason){return vm.createContext({...context,p:peer,r:receiver,reason});}
-  vm.runInNewContext(abortFn+';async function handleEnd(){'+endBlock+'};handleEnd()',context);
+  };
+  await vm.runInNewContext(abortFn+';async function handleEnd(){'+endBlock+'};handleEnd()',context);
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
   return {p,r,events,aborts,successes,failures};
  }
