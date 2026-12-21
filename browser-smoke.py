@@ -12,9 +12,9 @@ try:
    x.goto('http://localhost:3418')
   staging_result=a.evaluate("""async () => {
    const api=await DeviceBridgeStaging.createAPI();
-   let failMetadata=false;const testEnv=Object.create(globalThis);testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');}};
+   let failMetadata=false;const testEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');}};
    const faultApi=await DeviceBridgeStaging.createAPI(testEnv),root=await navigator.storage.getDirectory(),stagingDir=await root.getDirectoryHandle('devicebridge-staging-v1',{create:true});
-   let failWrite=false;const writeEnv=Object.create(globalThis);writeEnv.__stagingTestHooks={beforeWrite:()=>{if(failWrite)throw Error('synthetic OPFS write failure');}};
+   let failWrite=false;const writeEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};writeEnv.__stagingTestHooks={beforeWrite:()=>{if(failWrite)throw Error('synthetic OPFS write failure');}};
    const writeApi=await DeviceBridgeStaging.createAPI(writeEnv),writeFailureId='4123456789abcdef01234567';
    const writeStage=await writeApi.create({id:writeFailureId,peer:'peer-original',room:'room-test',name:'write-failure.bin',size:65536});
    failWrite=true;let writeFailed=false;try{await writeApi.append(writeStage,new Uint8Array(65536));}catch{writeFailed=true;}failWrite=false;
