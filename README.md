@@ -42,6 +42,12 @@ Default ICE configuration uses Google's public STUN endpoint. Some networks requ
 - Enable remembered identities on both devices for reuse. Certificate expiration, browser storage deletion or another browser profile requires manual verification again. No permanent account or server-side device registry.
 - Local remembered-device list, individual revocation, forget all and local identity reset. Disable the option to use temporary certificates without using saved trust. The feature assumes trusted application code and browser storage; it does not replace independent security review.
 
+## What's new in v2.2.5
+
+- Adds a quota-aware origin-private file-system (OPFS) staging primitive for future resumable large-file receiving. Checkpoint metadata is stored locally in IndexedDB and bound to the transfer ID, peer ID, room, file name and expected size.
+- A checkpoint is acknowledged by the storage helper only after its writable stream is closed and the committed file length is verified. Resume rechecks the committed prefix and CRC32 before opening an append writer. Publishing requires a caller-supplied destination handle and copies in bounded 1 MiB slices; successful publication removes the staged partial.
+- This is implementation groundwork, not an enabled transfer mode yet. Existing direct-to-disk transfers and v2.1 memory recovery remain unchanged. The sender/receiver protocol negotiation, UI consent flow, quota-failure UX and end-to-end interrupted 1 GiB browser/device validation are still pending in issue #14.
+
 ## What's new in v2.1
 
 - Optional local partial-file recovery across a receiving tab reload. Enable the checkbox before joining. The receiver stores checkpoints in IndexedDB at approximately 1 MiB increments, up to a 32 MiB file. Rejoin the same room in the same tab; the original sender must remain open with the file. The sender may select the rejoined recipient and explicitly confirm retry, then the receiver approves the saved offset.
