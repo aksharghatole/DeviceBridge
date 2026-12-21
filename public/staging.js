@@ -83,5 +83,5 @@
   }
   return {create,append,flush,resume,publish,discard,list,persist,estimate,crcHex:hex};
  }
- env.DeviceBridgeStaging={createAPI};
+ globalThis.DeviceBridgeStaging={createAPI};
 })();
