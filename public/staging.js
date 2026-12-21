@@ -13,7 +13,9 @@
   async function directory(create=true){if(!storage?.getDirectory)throw Error('Origin-private file storage is unsupported');const root=await storage.getDirectory();return root.getDirectoryHandle(DIR,{create});}
   async function estimate(size){if(!storage?.estimate)return {known:false};const e=await storage.estimate();if(Number.isFinite(e.quota)&&Number.isFinite(e.usage)&&e.quota-e.usage<size+Math.min(16*1024*1024,size*.02))throw Error('Not enough estimated browser storage for a safe local checkpoint');return {known:Number.isFinite(e.quota),quota:e.quota,usage:e.usage};}
   async function persist(){if(!storage?.persist) return false;try{return await storage.persist();}catch{return false;}}
-  async function save(meta){await transaction(db,'readwrite',s=>s.put(meta));}
+  async function save(meta){await env.__stagingTestHooks?.beforeSave?.(meta);await transaction(db,'readwrite',s=>s.put(meta));}
+  async function removePartial(id){try{const dir=await directory(false);await dir.removeEntry(id+'.part');}catch{}}
+  async function cleanupFailedStage(stage){if(stage.writer){try{await stage.writer.abort();}catch{}stage.writer=null;}stage.closed=true;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}}
   async function get(id){return transaction(db,'readonly',(s,done)=>{const q=s.get(id);q.onsuccess=()=>done(q.result);});}
   async function removeMeta(id){await transaction(db,'readwrite',s=>s.delete(id));}
   async function openWriter(handle,offset){const w=await handle.createWritable({keepExistingData:offset>0});if(offset)await w.seek(offset);return w;}
@@ -23,7 +25,7 @@
    const file=await stage.handle.getFile();
    if(file.size!==stage.offset)throw Error('Committed staging length does not match the acknowledged offset');
    stage.committed=stage.offset;stage.meta={...stage.meta,bytes:stage.committed,crc:stage.crc,expires:Date.now()+TTL,updated:Date.now()};
-   await save(stage.meta);
+   try{await save(stage.meta);}catch(error){stage.closed=true;stage.writer=null;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}throw Error('Checkpoint metadata could not be saved; staged data was discarded safely',{cause:error});}
    if(stage.committed<stage.meta.size)stage.writer=await openWriter(stage.handle,stage.committed);
    return {bytes:stage.committed,crc:hex(stage.crc),expires:stage.meta.expires};
   }
@@ -34,7 +36,7 @@
    const handle=await dir.getFileHandle(meta.id+'.part',{create:true});
    const writer=await handle.createWritable({keepExistingData:false});
    const stage={meta:{...meta,bytes:0,crc:0xffffffff,created:Date.now(),updated:Date.now(),expires:Date.now()+TTL},handle,writer,offset:0,committed:0,crc:0xffffffff,pending:0,step:Math.max(65536,Math.min(options.checkpointBytes||DEFAULT_STEP,8*1024*1024)),closed:false,quota};
-   await save(stage.meta);
+   try{await save(stage.meta);}catch(error){await cleanupFailedStage(stage);throw Error('Checkpoint metadata could not be saved; staged data was discarded safely',{cause:error});}
    stage.persisted=await persist();
    return stage;
   }
