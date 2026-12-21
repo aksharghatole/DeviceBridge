@@ -45,7 +45,7 @@ try:
    if(expiredRows.some(row=>row.id===expiredId)||expiredFile)throw Error('expired checkpoint or partial bytes were retained');
    return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,cleanup:(await api.list()).length===0};
   }""")
-  assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['cleanup']
+  assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['expiredCheckpointPurged'] and staging_result['cleanup']
   a.click('#theme'); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.reload(); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.check('#historyEnabled'); b.check('#historyEnabled');
   a.fill('#name','Laptop'); a.click('#create'); expect(a.locator('#roomCode')).not_to_have_text(''); code=a.locator('#roomCode').inner_text(); expect(a.locator('#qr')).to_be_visible(); a.wait_for_function("document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0")
   b.fill('#name','Phone'); b.fill('#roomInput',code); b.click('#joinForm button'); expect(a.locator('#recipient option')).to_have_text('Phone',timeout=15000); expect(b.locator('#recipient option')).to_have_text('Laptop',timeout=15000)
