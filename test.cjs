@@ -86,7 +86,7 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
  const abortFn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
  const endStart=source.indexOf("if(m.type==='end'");
- const endEnd=source.indexOf("\\nif(m.type==='ack'",endStart);
+ const endEnd=source.indexOf("\nif(m.type==='ack'",endStart);
  assert.ok(endStart>=0&&endEnd>endStart,'disk finalization handler exists');
  const endBlock=source.slice(endStart,endEnd);
  const vm=require('node:vm');
