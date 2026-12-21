@@ -61,6 +61,14 @@ try:
   expect(b.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Saved to disk',timeout=30000)
   expect(a.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Delivered')
   assert b.evaluate("async () => { const f=await (await (await navigator.storage.getDirectory()).getFileHandle('disk-test.bin')).getFile(); const bytes=new Uint8Array(await f.arrayBuffer()); return bytes.length===4194304 && bytes.every((v,i)=>v===i%256); }")
+  # A rejected disk write must abort exactly once, never close or acknowledge.
+  b.evaluate("() => { window.writeFailure={aborts:0,closes:0}; window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async()=>{throw new Error('synthetic write failure')},close:async()=>{window.writeFailure.closes++},abort:async()=>{window.writeFailure.aborts++}})}); }")
+  a.set_input_files('#files',{'name':'disk-write-failure.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
+  expect(b.locator('#activity .item').filter(has_text='disk-write-failure.bin')).to_contain_text('Disk write failed',timeout=30000)
+  expect(a.locator('#activity .item').filter(has_text='disk-write-failure.bin')).to_contain_text('Cancelled by recipient',timeout=15000)
+  expect(a.locator('#activity .item').filter(has_text='disk-write-failure.bin')).not_to_contain_text('Delivered')
+  assert b.evaluate("() => window.writeFailure.aborts===1 && window.writeFailure.closes===0 && checkpoints.size===0")
   # A failed disk close must abort the writer and never acknowledge delivery.
   b.evaluate("() => { window.diskAbortCount=0; window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async()=>{},close:async()=>{throw new Error('synthetic close failure')},abort:async()=>{window.diskAbortCount++}})}); }")
   a.set_input_files('#files',{'name':'disk-failure.bin','mimeType':'application/octet-stream','buffer':payload})
