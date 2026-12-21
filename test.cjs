@@ -96,7 +96,7 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
    writer:{close(){events.push('close');return closeFails?Promise.reject(Error('disk full')):Promise.resolve();},
     abort(){aborts++;return Promise.resolve();}},writeChain:Promise.resolve(),a:{actions:{},status:{}}};
   const p={receiving:r};
-  const context={m:{type:'end',id:'disk'},r,p,t:null,clearTimeout(){},crcHex:()=>'',abortReceive,
+  const context={m:{type:'end',id:'disk'},r,p,t:null,clearTimeout(){},crcHex:()=>'',
    finish(_,message){if(String(message).startsWith('Unable'))failures++;else successes++;events.push('finish:'+message);},
    progress(){},recordFile(){},send(_,message){events.push(message.type);},
   };
