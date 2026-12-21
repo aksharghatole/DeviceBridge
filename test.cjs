@@ -92,7 +92,7 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
  const vm=require('node:vm');
  async function run(closeFails){
   const events=[];let aborts=0,successes=0,failures=0;
-  const r={id:'disk',size:4,bytes:4,written:4,integrity:false,aborted:false,
+  const r={id:'disk',size:4,bytes:4,written:4,integrity:false,aborted:false,accepted:true,
    writer:{close(){events.push('close');return closeFails?Promise.reject(Error('disk full')):Promise.resolve();},
     abort(){aborts++;return Promise.resolve();}},writeChain:Promise.resolve(),a:{actions:{},status:{}}};
   const p={receiving:r};
