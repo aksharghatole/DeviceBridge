@@ -7,6 +7,36 @@ try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(args=['--no-sandbox'])
   a=browser.new_page(); b=browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+  staging_result=a.evaluate("""async () => {
+   const api=await DeviceBridgeStaging.createAPI();
+   const id='0123456789abcdef01234567',peer='peer-original',room='room-test',name='staged.bin';
+   const expected=new Uint8Array(256*1024);for(let i=0;i<expected.length;i++)expected[i]=i%251;
+   let stage=await api.create({id,peer,room,name,size:expected.length},{checkpointBytes:64*1024});
+   const first=await api.append(stage,expected.slice(0,128*1024));
+   if(!first.committed||first.bytes!==128*1024)throw Error('checkpoint was not committed at the configured bound');
+   await stage.writer.abort();stage.writer=null;
+   let wrongPeer=false;try{await api.resume({id,peer:'different-peer',room,name,size:expected.length});}catch{wrongPeer=true;}
+   if(!wrongPeer)throw Error('staging accepted a different peer');
+   stage=await api.resume({id,peer,room,name,size:expected.length});
+   if(stage.offset!==128*1024)throw Error('resume did not use the committed prefix');
+   await api.append(stage,expected.slice(128*1024));
+   const targetDir=await navigator.storage.getDirectory(),target=await targetDir.getFileHandle('staging-published-test.bin',{create:true});
+   const result=await api.publish(stage,target);
+   const file=await target.getFile(),actual=new Uint8Array(await file.arrayBuffer());
+   if(result.bytes!==expected.length||actual.length!==expected.length||actual.some((v,i)=>v!==expected[i]))throw Error('published bytes differ from original');
+   if((await api.list()).length!==0)throw Error('completed checkpoint metadata was not cleaned');
+   let mismatch=false;
+   const badId='1123456789abcdef01234567',bad=await api.create({id:badId,peer,room,name,size:expected.length},{checkpointBytes:64*1024});
+   await api.append(bad,expected.slice(0,128*1024));await bad.writer.abort();bad.writer=null;
+   const dir=await navigator.storage.getDirectory(),staging=await dir.getDirectoryHandle('devicebridge-staging-v1');
+   const handle=await staging.getFileHandle(badId+'.part'),writer=await handle.createWritable();
+   await writer.write(new Uint8Array([99]));await writer.close();
+   try{await api.resume({id:badId,peer,room,name,size:expected.length});}catch{mismatch=true;}
+   if(!mismatch)throw Error('tampered staged prefix was accepted');
+   await api.discard(bad);
+   return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,cleanup:(await api.list()).length===0};
+  }""")
+  assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['cleanup']
   for x in [a,b]:
    x.on('pageerror',lambda e:print('PAGE ERROR',e))
    x.goto('http://localhost:3418')
