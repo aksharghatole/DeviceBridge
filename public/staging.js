@@ -44,7 +44,7 @@
    if(!stage||stage.closed||!stage.writer)throw Error('Staging writer is not active');
    const bytes=chunk instanceof ArrayBuffer?chunk:chunk?.buffer?.slice(chunk.byteOffset,chunk.byteOffset+chunk.byteLength);
    if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||stage.offset+bytes.byteLength>stage.meta.size)throw Error('Invalid staged chunk length');
-   await stage.writer.write(bytes);stage.offset+=bytes.byteLength;stage.crc=crcChunk(stage.crc,bytes);stage.pending+=bytes.byteLength;
+   try{await env.__stagingTestHooks?.beforeWrite?.(stage,bytes);await stage.writer.write(bytes);}catch(error){await cleanupFailedStage(stage);throw Error('Staging write failed; partial data was discarded safely',{cause:error});}stage.offset+=bytes.byteLength;stage.crc=crcChunk(stage.crc,bytes);stage.pending+=bytes.byteLength;
    if(stage.pending>=stage.step||stage.offset===stage.meta.size){const result=await commit(stage);stage.pending=0;return {...result,committed:true};}
    return {bytes:stage.committed,crc:hex(stage.crc),committed:false};
   }
