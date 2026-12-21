@@ -58,3 +58,62 @@ test('interrupted direct-to-disk receive cleans up even when writer abort fails'
   assert.equal(aborts,1);assert.equal(deletions,1);assert.equal(finished,1);assert.deepEqual(sent,['cancel']);
  }
 });
+
+
+test('direct-to-disk cancellation and peer disconnect abort writers exactly once',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const abortFn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
+ const failFn=source.slice(source.indexOf('function fail('),source.indexOf('async function stream('));
+ const vm=require('node:vm');
+ for(const mode of ['cancel','disconnect']){
+  let aborts=0,finishes=[],deletes=0;
+  const r={id:'disk',persist:false,chunks:[new Uint8Array([1,2])],writer:{abort(){aborts++;return Promise.resolve();}},a:{}};
+  const p={receiving:r,sending:null};
+  const context={p,r,watch:null,screen:null,clearTimeout(){},deleteLocalRecovery(){deletes++},
+   send(){throw Error('disconnect cleanup must not signal a dead peer');},finish(_,reason){finishes.push(reason);},
+   stopWatch(){},stopScreen(){},recoverSend(){},keepCheckpoint:()=>false,updateButtons(){}};
+  vm.runInNewContext(abortFn+';'+failFn+(mode==='cancel'?';abortReceive(p,r,"Cancelled")':';fail(p,"Peer disconnected")'),context);
+  assert.equal(p.receiving,null);
+  assert.equal(r.aborted,true);
+  assert.equal(r.chunks.length,0);
+  assert.equal(aborts,1);
+  assert.equal(finishes.length,1);
+  assert.match(finishes[0],mode==='cancel'?/Cancelled/:/Peer disconnected/);
+ }
+});
+
+test('failed disk writer close sends no delivery receipt and a fresh retry can complete',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const abortFn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
+ const endStart=source.indexOf("if(m.type==='end'");
+ const endEnd=source.indexOf("\nif(m.type==='ack'",endStart);
+ assert.ok(endStart>=0&&endEnd>endStart,'disk finalization handler exists');
+ const endBlock=source.slice(endStart,endEnd);
+ const vm=require('node:vm');
+ async function run(closeFails){
+  const events=[];let aborts=0,successes=0,failures=0;
+  const r={id:'disk',size:4,bytes:4,written:4,integrity:false,aborted:false,accepted:true,
+   writer:{close(){events.push('close');return closeFails?Promise.reject(Error('disk full')):Promise.resolve();},
+    abort(){aborts++;return Promise.resolve();}},writeChain:Promise.resolve(),a:{actions:{},status:{}}};
+  const p={receiving:r};
+  const context={m:{type:'end',id:'disk'},r,p,t:null,clearTimeout(){},crcHex:()=>'',
+   finish(_,message){if(String(message).startsWith('Unable'))failures++;else successes++;events.push('finish:'+message);},
+   progress(){},recordFile(){},fmt:()=> '4 B',send(_,message){events.push(message.type);},
+  };
+  await vm.runInNewContext(abortFn+';async function handleEnd(){'+endBlock+'};handleEnd()',context);
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  return {p,r,events,aborts,successes,failures};
+ }
+ const failed=await run(true);
+ assert.equal(failed.p.receiving,null);
+ assert.equal(failed.aborts,1);
+ assert.equal(failed.successes,0);
+ assert.equal(failed.failures,1);
+ assert.equal(failed.events.includes('ack'),false);
+
+ const retry=await run(false);
+ assert.equal(retry.p.receiving,null);
+ assert.equal(retry.aborts,0);
+ assert.equal(retry.successes,1);
+ assert.equal(retry.events.filter(x=>x==='ack').length,1);
+});
