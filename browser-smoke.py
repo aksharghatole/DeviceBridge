@@ -37,7 +37,13 @@ try:
    try{await api.resume({id:badId,peer,room,name,size:expected.length});}catch{mismatch=true;}
    if(!mismatch)throw Error('tampered staged prefix was accepted');
    await api.discard(bad);
-   return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,cleanup:(await api.list()).length===0};
+   const expiredId='2123456789abcdef01234567',expired=await api.create({id:expiredId,peer,room,name,size:expected.length});
+   await api.append(expired,expected.slice(0,128*1024));await expired.writer.abort();expired.writer=null;
+   const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('DeviceBridgeStaging',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+   await new Promise((resolve,reject)=>{const tx=db.transaction('checkpoints','readwrite'),store=tx.objectStore('checkpoints'),q=store.get(expiredId);q.onsuccess=()=>{const row=q.result;row.expires=Date.now()-1;store.put(row);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+   const expiredRows=await api.list(),expiredFile=await (async()=>{try{return await (await (await navigator.storage.getDirectory()).getDirectoryHandle('devicebridge-staging-v1')).getFileHandle(expiredId+'.part');}catch{return null;}})();
+   if(expiredRows.some(row=>row.id===expiredId)||expiredFile)throw Error('expired checkpoint or partial bytes were retained');
+   return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,cleanup:(await api.list()).length===0};
   }""")
   assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['cleanup']
   a.click('#theme'); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.reload(); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.check('#historyEnabled'); b.check('#historyEnabled');
