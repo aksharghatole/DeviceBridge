@@ -42,7 +42,14 @@
    const existing=await get(meta.id);if(existing)throw Error('A staging checkpoint already exists for this transfer');
    const quota=await estimate(meta.size);const dir=await directory(true);
    const handle=await dir.getFileHandle(meta.id+'.part',{create:true});
-   const writer=await handle.createWritable({keepExistingData:false});
+   let writer;
+   try{
+    await env.__stagingTestHooks?.beforeOpenWriter?.(meta);
+    writer=await handle.createWritable({keepExistingData:false});
+   }catch(error){
+    await removePartial(meta.id);
+    throw Error('Staging writer could not be opened; partial data was discarded safely',{cause:error});
+   }
    const stage={meta:{...meta,bytes:0,crc:0xffffffff,created:Date.now(),updated:Date.now(),expires:Date.now()+TTL},handle,writer,offset:0,committed:0,crc:0xffffffff,pending:0,step:Math.max(65536,Math.min(options.checkpointBytes||DEFAULT_STEP,8*1024*1024)),closed:false,quota};
    try{await save(stage.meta);}catch(error){await cleanupFailedStage(stage);throw Error('Checkpoint metadata could not be saved; staged data was discarded safely',{cause:error});}
    stage.persisted=await persist();
