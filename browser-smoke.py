@@ -49,6 +49,15 @@ try:
    const file=await target.getFile(),actual=new Uint8Array(await file.arrayBuffer());
    if(result.bytes!==expected.length||actual.length!==expected.length||actual.some((v,i)=>v!==expected[i]))throw Error('published bytes differ from original');
    if((await api.list()).length!==0)throw Error('completed checkpoint metadata was not cleaned');
+   const finalTamperId='6123456789abcdef01234567',finalTamper=await api.create({id:finalTamperId,peer,room,name:'tampered-final.bin',size:expected.length},{checkpointBytes:expected.length});
+   await api.append(finalTamper,expected);
+   const finalTamperHandle=await stagingDir.getFileHandle(finalTamperId+'.part'),finalTamperWriter=await finalTamperHandle.createWritable({keepExistingData:true});
+   await finalTamperWriter.seek(0);await finalTamperWriter.write(new Uint8Array([77]));await finalTamperWriter.close();
+   const forbiddenTarget=await targetDir.getFileHandle('tampered-final-must-not-publish.bin',{create:true});let finalTamperRejected=false;
+   try{await api.publish(finalTamper,forbiddenTarget);}catch{finalTamperRejected=true;}
+   if(!finalTamperRejected)throw Error('tampered staged bytes were published');
+   if((await forbiddenTarget.getFile()).size!==0)throw Error('destination was modified before final integrity verification');
+   await api.discard(finalTamper);
    let mismatch=false;
    const badId='1123456789abcdef01234567',bad=await api.create({id:badId,peer,room,name,size:expected.length},{checkpointBytes:64*1024});
    await api.append(bad,expected.slice(0,128*1024));await bad.writer.abort();bad.writer=null;
