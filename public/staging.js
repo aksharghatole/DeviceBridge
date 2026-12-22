@@ -20,12 +20,20 @@
   async function removeMeta(id){await transaction(db,'readwrite',s=>s.delete(id));}
   async function openWriter(handle,offset){const w=await handle.createWritable({keepExistingData:offset>0});if(offset)await w.seek(offset);return w;}
   async function commit(stage){
-   if(stage.closed)throw Error('Staging writer is closed');
-   await stage.writer.close();stage.writer=null;
-   const file=await stage.handle.getFile();
-   if(file.size!==stage.offset)throw Error('Committed staging length does not match the acknowledged offset');
+   if(stage.closed||!stage.writer)throw Error('Staging writer is closed');
+   try{
+    await stage.writer.close();stage.writer=null;
+    const file=await stage.handle.getFile();
+    if(file.size!==stage.offset)throw Error('Committed staging length does not match the acknowledged offset');
+   }catch(error){
+    await cleanupFailedStage(stage);
+    throw Error('Staging data could not be committed safely; partial data was discarded',{cause:error});
+   }
    stage.committed=stage.offset;stage.meta={...stage.meta,bytes:stage.committed,crc:stage.crc,expires:Date.now()+TTL,updated:Date.now()};
-   try{await save(stage.meta);}catch(error){stage.closed=true;stage.writer=null;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}throw Error('Checkpoint metadata could not be saved; staged data was discarded safely',{cause:error});}
+   try{await save(stage.meta);}catch(error){
+    stage.closed=true;stage.writer=null;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}
+    throw Error('Checkpoint metadata could not be saved; staged data was discarded safely',{cause:error});
+   }
    if(stage.committed<stage.meta.size)stage.writer=await openWriter(stage.handle,stage.committed);
    return {bytes:stage.committed,crc:hex(stage.crc),expires:stage.meta.expires};
   }
