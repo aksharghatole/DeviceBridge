@@ -12,8 +12,12 @@ try:
    x.goto('http://localhost:3418')
   staging_result=a.evaluate("""async () => {
    const api=await DeviceBridgeStaging.createAPI();
-   let failMetadata=false;const testEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');}};
+   let failMetadata=false,failOpenWriter=false;const testEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');},beforeOpenWriter:()=>{if(failOpenWriter)throw Error('synthetic OPFS writer-open failure');}};
    const faultApi=await DeviceBridgeStaging.createAPI(testEnv),root=await navigator.storage.getDirectory(),stagingDir=await root.getDirectoryHandle('devicebridge-staging-v1',{create:true});
+   const openFailureId='6123456789abcdef01234567';failOpenWriter=true;let openFailed=false;
+   try{await faultApi.create({id:openFailureId,peer:'peer-original',room:'room-test',name:'writer-open-failure.bin',size:65536});}catch{openFailed=true;}failOpenWriter=false;
+   if(!openFailed||(await faultApi.list()).some(x=>x.id===openFailureId))throw Error('writer-open failure left a checkpoint');
+   try{await stagingDir.getFileHandle(openFailureId+'.part');throw Error('writer-open failure left an OPFS partial');}catch(e){if(e.message==='writer-open failure left an OPFS partial')throw e;}
    let failWrite=false;const writeEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};writeEnv.__stagingTestHooks={beforeWrite:()=>{if(failWrite)throw Error('synthetic OPFS write failure');}};
    const writeApi=await DeviceBridgeStaging.createAPI(writeEnv),writeFailureId='4123456789abcdef01234567';
    const writeStage=await writeApi.create({id:writeFailureId,peer:'peer-original',room:'room-test',name:'write-failure.bin',size:65536});
