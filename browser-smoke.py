@@ -64,6 +64,13 @@ try:
    await new Promise((resolve,reject)=>{const tx=db.transaction('checkpoints','readwrite'),store=tx.objectStore('checkpoints'),q=store.get(expiredId);q.onsuccess=()=>{const row=q.result;row.expires=Date.now()-1;store.put(row);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
    const expiredRows=await api.list(),expiredFile=await (async()=>{try{return await (await (await navigator.storage.getDirectory()).getDirectoryHandle('devicebridge-staging-v1')).getFileHandle(expiredId+'.part');}catch{return null;}})();
    if(expiredRows.some(row=>row.id===expiredId)||expiredFile)throw Error('expired checkpoint or partial bytes were retained');
+   const invalidExpiryId='3123456789abcdef01234567',invalidExpiry=await api.create({id:invalidExpiryId,peer,room,name,size:expected.length});
+   await api.append(invalidExpiry,expected.slice(0,128*1024));await invalidExpiry.writer.abort();invalidExpiry.writer=null;
+   const db2=await new Promise((resolve,reject)=>{const q=indexedDB.open('DeviceBridgeStaging',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+   await new Promise((resolve,reject)=>{const tx=db2.transaction('checkpoints','readwrite'),store=tx.objectStore('checkpoints'),q=store.get(invalidExpiryId);q.onsuccess=()=>{const row=q.result;row.expires=NaN;store.put(row);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db2.close();
+   let invalidExpiryRejected=false;try{await api.resume({id:invalidExpiryId,peer,room,name,size:expected.length});}catch{invalidExpiryRejected=true;}
+   if(!invalidExpiryRejected)throw Error('checkpoint with a non-finite expiry was accepted');
+   if((await api.list()).some(row=>row.id===invalidExpiryId))throw Error('malformed expiry checkpoint was retained');
    return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,cleanup:(await api.list()).length===0};
   }""")
   assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['expiredCheckpointPurged'] and staging_result['cleanup']
