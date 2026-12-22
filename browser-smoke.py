@@ -84,6 +84,14 @@ try:
    let invalidExpiryRejected=false;try{await api.resume({id:invalidExpiryId,peer,room,name,size:expected.length});}catch{invalidExpiryRejected=true;}
    if(!invalidExpiryRejected)throw Error('checkpoint with a non-finite expiry was accepted');
    if((await api.list()).some(row=>row.id===invalidExpiryId))throw Error('malformed expiry checkpoint was retained');
+   const invalidTimestampId='4123456789abcdef01234567',invalidTimestamp=await api.create({id:invalidTimestampId,peer,room,name,size:expected.length});
+   await api.append(invalidTimestamp,expected.slice(0,128*1024));await invalidTimestamp.writer.abort();invalidTimestamp.writer=null;
+   const timestampDb=await new Promise((resolve,reject)=>{const q=indexedDB.open('DeviceBridgeStaging',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+   await new Promise((resolve,reject)=>{const tx=timestampDb.transaction('checkpoints','readwrite'),store=tx.objectStore('checkpoints'),q=store.get(invalidTimestampId);q.onsuccess=()=>{const row=q.result;row.updated=NaN;store.put(row);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});timestampDb.close();
+   let invalidTimestampRejected=false;try{await api.resume({id:invalidTimestampId,peer,room,name,size:expected.length});}catch{invalidTimestampRejected=true;}
+   if(!invalidTimestampRejected)throw Error('checkpoint with a non-finite update timestamp was accepted for direct resume');
+   if((await api.list()).some(row=>row.id===invalidTimestampId))throw Error('malformed timestamp checkpoint was retained');
+
    const corruptId='6123456789abcdef01234567',corrupt=await api.create({id:corruptId,peer,room,name,size:expected.length});
    await api.append(corrupt,expected.slice(0,128*1024));await corrupt.writer.abort();corrupt.writer=null;
    const corruptDb=await new Promise((resolve,reject)=>{const q=indexedDB.open('DeviceBridgeStaging',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
