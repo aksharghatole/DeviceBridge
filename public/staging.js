@@ -98,6 +98,17 @@
    const all=await transaction(db,'readonly',(s,done)=>{const q=s.getAll();q.onsuccess=()=>done(q.result||[]);});
    const now=Date.now(),validRows=all.filter(x=>x&&Number.isFinite(x.expires)&&x.expires>now);
    for(const row of all)if(!validRows.includes(row)){try{const dir=await directory(false);await dir.removeEntry(row.id+'.part');}catch{}await removeMeta(row.id);}
+   // A crash can leave an OPFS partial before its IndexedDB row is written.
+   // Sweep only old, unindexed files so a concurrently-created stage gets a grace period.
+   try{
+    const dir=await directory(false),known=new Set(validRows.map(row=>row.id));
+    const grace=Number.isFinite(env.__stagingOrphanGraceMs)?Math.max(0,env.__stagingOrphanGraceMs):TTL;
+    for await(const [name,handle] of dir.entries()){
+     if(handle.kind!=='file'||!name.endsWith('.part'))continue;
+     const id=name.slice(0,-5);if(known.has(id))continue;
+     try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
+    }
+   }catch{}
    return validRows.map(({id,peer,room,name,size,bytes,crc,expires,updated})=>({id,peer,room,name,size,bytes,crc,expires,updated}));
   }
   return {create,append,flush,resume,publish,discard,list,persist,estimate,crcHex:hex};
