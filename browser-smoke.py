@@ -28,6 +28,11 @@ try:
    failMetadata=true;let commitFailed=false;try{await faultApi.append(commitStage,new Uint8Array(65536));}catch{commitFailed=true;}failMetadata=false;
    if(!commitFailed||!commitStage.closed||(await faultApi.list()).some(x=>x.id===commitFailureId))throw Error('commit metadata failure did not fail closed');
    try{await stagingDir.getFileHandle(commitFailureId+'.part');throw Error('commit metadata failure left an OPFS partial');}catch(e){if(e.message==='commit metadata failure left an OPFS partial')throw e;}
+   let failClose=true;const closeEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};closeEnv.__stagingTestHooks={beforeClose:()=>{if(failClose)throw Error('synthetic OPFS close failure');}};
+   const closeApi=await DeviceBridgeStaging.createAPI(closeEnv),closeId='5123456789abcdef01234567',closeStage=await closeApi.create({id:closeId,peer:'peer-original',room:'room-test',name:'close-failure.bin',size:65536},{checkpointBytes:65536});
+   let closeFailed=false;try{await closeApi.append(closeStage,new Uint8Array(65536));}catch{closeFailed=true;}failClose=false;
+   if(!closeFailed||!closeStage.closed||(await closeApi.list()).some(x=>x.id===closeId))throw Error('OPFS close failure did not fail closed');
+   try{await stagingDir.getFileHandle(closeId+'.part');throw Error('OPFS close failure left a partial file');}catch(e){if(e.message==='OPFS close failure left a partial file')throw e;}
    const id='0123456789abcdef01234567',peer='peer-original',room='room-test',name='staged.bin';
    const expected=new Uint8Array(256*1024);for(let i=0;i<expected.length;i++)expected[i]=i%251;
    let stage=await api.create({id,peer,room,name,size:expected.length},{checkpointBytes:64*1024});
