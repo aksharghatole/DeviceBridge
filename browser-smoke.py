@@ -12,6 +12,22 @@ try:
    x.goto('http://localhost:3418')
   staging_result=a.evaluate("""async () => {
    const api=await DeviceBridgeStaging.createAPI();
+   let failMetadata=false;const testEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');}};
+   const faultApi=await DeviceBridgeStaging.createAPI(testEnv),root=await navigator.storage.getDirectory(),stagingDir=await root.getDirectoryHandle('devicebridge-staging-v1',{create:true});
+   let failWrite=false;const writeEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};writeEnv.__stagingTestHooks={beforeWrite:()=>{if(failWrite)throw Error('synthetic OPFS write failure');}};
+   const writeApi=await DeviceBridgeStaging.createAPI(writeEnv),writeFailureId='4123456789abcdef01234567';
+   const writeStage=await writeApi.create({id:writeFailureId,peer:'peer-original',room:'room-test',name:'write-failure.bin',size:65536});
+   failWrite=true;let writeFailed=false;try{await writeApi.append(writeStage,new Uint8Array(65536));}catch{writeFailed=true;}failWrite=false;
+   if(!writeFailed||!writeStage.closed||(await writeApi.list()).some(x=>x.id===writeFailureId))throw Error('OPFS write failure did not fail closed');
+   try{await stagingDir.getFileHandle(writeFailureId+'.part');throw Error('OPFS write failure left a partial file');}catch(e){if(e.message==='OPFS write failure left a partial file')throw e;}
+   const createFailureId='2123456789abcdef01234567';failMetadata=true;let createFailed=false;
+   try{await faultApi.create({id:createFailureId,peer:'peer-original',room:'room-test',name:'create-failure.bin',size:65536});}catch{createFailed=true;}failMetadata=false;
+   if(!createFailed||(await faultApi.list()).some(x=>x.id===createFailureId))throw Error('create metadata failure left a checkpoint');
+   try{await stagingDir.getFileHandle(createFailureId+'.part');throw Error('create metadata failure left an OPFS partial');}catch(e){if(e.message==='create metadata failure left an OPFS partial')throw e;}
+   const commitFailureId='3123456789abcdef01234567',commitStage=await faultApi.create({id:commitFailureId,peer:'peer-original',room:'room-test',name:'commit-failure.bin',size:65536},{checkpointBytes:65536});
+   failMetadata=true;let commitFailed=false;try{await faultApi.append(commitStage,new Uint8Array(65536));}catch{commitFailed=true;}failMetadata=false;
+   if(!commitFailed||!commitStage.closed||(await faultApi.list()).some(x=>x.id===commitFailureId))throw Error('commit metadata failure did not fail closed');
+   try{await stagingDir.getFileHandle(commitFailureId+'.part');throw Error('commit metadata failure left an OPFS partial');}catch(e){if(e.message==='commit metadata failure left an OPFS partial')throw e;}
    const id='0123456789abcdef01234567',peer='peer-original',room='room-test',name='staged.bin';
    const expected=new Uint8Array(256*1024);for(let i=0;i<expected.length;i++)expected[i]=i%251;
    let stage=await api.create({id,peer,room,name,size:expected.length},{checkpointBytes:64*1024});
