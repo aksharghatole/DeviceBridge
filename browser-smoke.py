@@ -84,9 +84,14 @@ try:
    let invalidExpiryRejected=false;try{await api.resume({id:invalidExpiryId,peer,room,name,size:expected.length});}catch{invalidExpiryRejected=true;}
    if(!invalidExpiryRejected)throw Error('checkpoint with a non-finite expiry was accepted');
    if((await api.list()).some(row=>row.id===invalidExpiryId))throw Error('malformed expiry checkpoint was retained');
-   return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,cleanup:(await api.list()).length===0};
+   const orphanId='7123456789abcdef01234567';
+   const orphan=await stagingDir.getFileHandle(orphanId+'.part',{create:true}),orphanWriter=await orphan.createWritable();await orphanWriter.write(new Uint8Array([1,2,3]));await orphanWriter.close();
+   const sweepEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB,__stagingOrphanGraceMs:0},sweepApi=await DeviceBridgeStaging.createAPI(sweepEnv);
+   await sweepApi.list();let orphanRetained=true;try{await stagingDir.getFileHandle(orphanId+'.part');}catch{orphanRetained=false;}
+   if(orphanRetained)throw Error('unindexed OPFS partial survived orphan sweep');
+   return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,orphanPartialPurged:!orphanRetained,cleanup:(await api.list()).length===0};
   }""")
-  assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['expiredCheckpointPurged'] and staging_result['cleanup']
+  assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['expiredCheckpointPurged'] and staging_result['orphanPartialPurged'] and staging_result['cleanup']
   a.click('#theme'); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.reload(); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.check('#historyEnabled'); b.check('#historyEnabled');
   a.fill('#name','Laptop'); a.click('#create'); expect(a.locator('#roomCode')).not_to_have_text(''); code=a.locator('#roomCode').inner_text(); expect(a.locator('#qr')).to_be_visible(); a.wait_for_function("document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0")
   b.fill('#name','Phone'); b.fill('#roomInput',code); b.click('#joinForm button'); expect(a.locator('#recipient option')).to_have_text('Phone',timeout=15000); expect(b.locator('#recipient option')).to_have_text('Laptop',timeout=15000)
