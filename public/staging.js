@@ -74,6 +74,8 @@
    if(!stage||stage.closed||!targetHandle?.createWritable)throw Error('A live staged transfer and explicit destination are required');
    if(stage.offset!==stage.meta.size)throw Error('Cannot publish an incomplete staged file');
    await flush(stage);const source=await stage.handle.getFile();if(source.size!==stage.meta.size)throw Error('Staged file length verification failed');
+   let verifiedCrc=0xffffffff;for(let offset=0;offset<source.size;offset+=CHUNK)verifiedCrc=crcChunk(verifiedCrc,await source.slice(offset,Math.min(source.size,offset+CHUNK)).arrayBuffer());
+   if(verifiedCrc!==stage.crc)throw Error('Staged file failed its final integrity check');
    const writer=await targetHandle.createWritable();
    try{for(let offset=0;offset<source.size;offset+=CHUNK)await writer.write(await source.slice(offset,Math.min(source.size,offset+CHUNK)).arrayBuffer());await writer.close();}
    catch(e){try{await writer.abort();}catch{}throw e;}
