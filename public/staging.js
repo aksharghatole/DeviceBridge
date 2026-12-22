@@ -22,7 +22,7 @@
   async function commit(stage){
    if(stage.closed||!stage.writer)throw Error('Staging writer is closed');
    try{
-    await stage.writer.close();stage.writer=null;
+    await env.__stagingTestHooks?.beforeClose?.(stage);await stage.writer.close();stage.writer=null;
     const file=await stage.handle.getFile();
     if(file.size!==stage.offset)throw Error('Committed staging length does not match the acknowledged offset');
    }catch(error){
