@@ -14,6 +14,10 @@ try:
    const api=await DeviceBridgeStaging.createAPI();
    let failMetadata=false,failOpenWriter=false;const testEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};testEnv.__stagingTestHooks={beforeSave:()=>{if(failMetadata)throw Error('synthetic IndexedDB failure');},beforeOpenWriter:()=>{if(failOpenWriter)throw Error('synthetic OPFS writer-open failure');}};
    const faultApi=await DeviceBridgeStaging.createAPI(testEnv),root=await navigator.storage.getDirectory(),stagingDir=await root.getDirectoryHandle('devicebridge-staging-v1',{create:true});
+   const quotaEnv={navigator:{storage:{estimate:async()=>({quota:1024*1024,usage:900*1024}),getDirectory:()=>navigator.storage.getDirectory()}},indexedDB:globalThis.indexedDB};
+   const quotaApi=await DeviceBridgeStaging.createAPI(quotaEnv),quotaId='8123456789abcdef01234567';let quotaRejected=false;
+   try{await quotaApi.create({id:quotaId,peer:'peer-original',room:'room-test',name:'quota-failure.bin',size:256*1024});}catch(error){quotaRejected=/Not enough estimated browser storage/.test(error.message);}
+   if(!quotaRejected||(await quotaApi.list()).some(row=>row.id===quotaId))throw Error('insufficient storage was not rejected before checkpoint creation');
    const openFailureId='6123456789abcdef01234567';failOpenWriter=true;let openFailed=false;
    try{await faultApi.create({id:openFailureId,peer:'peer-original',room:'room-test',name:'writer-open-failure.bin',size:65536});}catch{openFailed=true;}failOpenWriter=false;
    if(!openFailed||(await faultApi.list()).some(x=>x.id===openFailureId))throw Error('writer-open failure left a checkpoint');
