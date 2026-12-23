@@ -67,7 +67,7 @@
   async function resume(expected){
    if(!expected||!/^[0-9a-f]{24}$/.test(expected.id))throw Error('Invalid transfer identity');
    const meta=await get(expected.id);
-   if(!meta||!Number.isFinite(meta.expires)||meta.expires<=Date.now())throw Error('Staging checkpoint expired or missing');
+   if(!validCheckpoint(meta,Date.now()))throw Error('Staging checkpoint is malformed, expired or missing');
    for(const key of ['peer','room','name','size'])if(meta[key]!==expected[key])throw Error('Staging checkpoint does not match the original peer and file');
    const dir=await directory(false),handle=await dir.getFileHandle(meta.id+'.part'),file=await handle.getFile();
    if(file.size!==meta.bytes||!Number.isSafeInteger(meta.bytes)||meta.bytes<=0||meta.bytes>meta.size)throw Error('Staged prefix length does not match committed checkpoint');
@@ -94,10 +94,18 @@
    try{const dir=await directory(false);await dir.removeEntry(stage.meta.id+'.part');}catch{}
    await removeMeta(stage.meta.id);
   }
+  function validCheckpoint(row,now){
+   return valid(row)&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&row.bytes<=row.size&&
+    Number.isInteger(row.crc)&&row.crc>=0&&row.crc<=0xffffffff&&
+    Number.isFinite(row.created)&&Number.isFinite(row.updated)&&Number.isFinite(row.expires)&&row.expires>now;
+  }
   async function list(){
    const all=await transaction(db,'readonly',(s,done)=>{const q=s.getAll();q.onsuccess=()=>done(q.result||[]);});
-   const now=Date.now(),validRows=all.filter(x=>x&&Number.isFinite(x.expires)&&x.expires>now);
-   for(const row of all)if(!validRows.includes(row)){try{const dir=await directory(false);await dir.removeEntry(row.id+'.part');}catch{}await removeMeta(row.id);}
+   const now=Date.now(),validRows=all.filter(row=>validCheckpoint(row,now));
+   for(const row of all)if(!validRows.includes(row)){
+    if(row&&typeof row.id==='string'&&/^[0-9a-f]{24}$/.test(row.id)){try{const dir=await directory(false);await dir.removeEntry(row.id+'.part');}catch{}}
+    await removeMeta(row?.id);
+   }
    // A crash can leave an OPFS partial before its IndexedDB row is written.
    // Sweep only old, unindexed files so a concurrently-created stage gets a grace period.
    try{
