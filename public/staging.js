@@ -17,7 +17,7 @@
   async function removePartial(id){try{const dir=await directory(false);await dir.removeEntry(id+'.part');}catch{}}
   async function cleanupFailedStage(stage){if(stage.writer){try{await stage.writer.abort();}catch{}stage.writer=null;}stage.closed=true;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}}
   async function get(id){return transaction(db,'readonly',(s,done)=>{const q=s.get(id);q.onsuccess=()=>done(q.result);});}
-  async function removeMeta(id){await transaction(db,'readwrite',s=>s.delete(id));}
+  async function removeMeta(id){await env.__stagingTestHooks?.beforeRemoveMeta?.(id);await transaction(db,'readwrite',s=>s.delete(id));}
   async function openWriter(handle,offset){const w=await handle.createWritable({keepExistingData:offset>0});if(offset)await w.seek(offset);return w;}
   async function commit(stage){
    if(stage.closed||!stage.writer)throw Error('Staging writer is closed');
@@ -86,7 +86,12 @@
    const writer=await targetHandle.createWritable();
    try{for(let offset=0;offset<source.size;offset+=CHUNK)await writer.write(await source.slice(offset,Math.min(source.size,offset+CHUNK)).arrayBuffer());await writer.close();}
    catch(e){try{await writer.abort();}catch{}throw e;}
-   await discard(stage);return {bytes:source.size,crc:hex(stage.crc)};
+   try{await discard(stage);}catch{
+    // Destination close is the publication commit point. Cleanup failure must not
+    // turn a successfully saved file into a failed transfer with no receipt ACK.
+    stage.closed=true;stage.writer=null;await removePartial(stage.meta.id);try{await removeMeta(stage.meta.id);}catch{}
+   }
+   return {bytes:source.size,crc:hex(stage.crc)};
   }
   async function discard(stage){
    if(!stage||stage.closed)return;stage.closed=true;
