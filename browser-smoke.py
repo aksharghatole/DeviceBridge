@@ -37,12 +37,12 @@ try:
    let closeFailed=false;try{await closeApi.append(closeStage,new Uint8Array(65536));}catch{closeFailed=true;}failClose=false;
    if(!closeFailed||!closeStage.closed||(await closeApi.list()).some(x=>x.id===closeId))throw Error('OPFS close failure did not fail closed');
    try{await stagingDir.getFileHandle(closeId+'.part');throw Error('OPFS close failure left a partial file');}catch(e){if(e.message==='OPFS close failure left a partial file')throw e;}
-   const expectedSize=256*1024;\n   const activeId='7123456789abcdef01234567',active=await api.create({id:activeId,peer:'peer-original',room:'room-test',name:'active-before-first-checkpoint.bin',size:expectedSize});
+   const expectedSize=256*1024;\n   const activeId='7123456789abcdef01234567',active=await api.create({id:activeId,peer:'peer-original',room:'room-test',name:'active-before-first-checkpoint.bin',size:65536},{checkpointBytes:65536});
    const activePartial=await stagingDir.getFileHandle(activeId+'.part');
    if((await api.list()).some(row=>row.id===activeId))throw Error('zero-byte active stage was exposed as resumable');
-   if(!(await activePartial.getFile()).size===0)throw Error('active zero-byte staging file disappeared during listing');
-   await api.append(active,new Uint8Array([1,2,3,4]));
-   if(!(await api.list()).some(row=>row.id===activeId&&row.bytes===4))throw Error('active stage was not listed after its first committed prefix');
+   if((await activePartial.getFile()).size!==0)throw Error('active zero-byte staging file disappeared during listing');
+   await api.append(active,new Uint8Array(65536));
+   if(!(await api.list()).some(row=>row.id===activeId&&row.bytes===65536))throw Error('active stage was not listed after its first committed prefix');
    await api.discard(active);
    const id='0123456789abcdef01234567',peer='peer-original',room='room-test',name='staged.bin';
    const expected=new Uint8Array(256*1024);for(let i=0;i<expected.length;i++)expected[i]=i%251;
