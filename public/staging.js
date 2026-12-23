@@ -95,7 +95,7 @@
    await removeMeta(stage.meta.id);
   }
   function validCheckpoint(row,now){
-   return valid(row)&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&row.bytes<=row.size&&
+   return valid(row)&&Number.isSafeInteger(row.bytes)&&row.bytes>=0&&row.bytes<=row.size&&
     Number.isInteger(row.crc)&&row.crc>=0&&row.crc<=0xffffffff&&
     Number.isFinite(row.created)&&Number.isFinite(row.updated)&&Number.isFinite(row.expires)&&row.expires>now;
   }
@@ -117,7 +117,7 @@
      try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
     }
    }catch{}
-   return validRows.map(({id,peer,room,name,size,bytes,crc,expires,updated})=>({id,peer,room,name,size,bytes,crc,expires,updated}));
+   return validRows.filter(row=>row.bytes>0).map(({id,peer,room,name,size,bytes,crc,expires,updated})=>({id,peer,room,name,size,bytes,crc,expires,updated}));
   }
   return {create,append,flush,resume,publish,discard,list,persist,estimate,crcHex:hex};
  }
