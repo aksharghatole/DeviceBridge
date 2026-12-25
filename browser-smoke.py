@@ -64,6 +64,19 @@ try:
    const file=await target.getFile(),actual=new Uint8Array(await file.arrayBuffer());
    if(result.bytes!==expected.length||actual.length!==expected.length||actual.some((v,i)=>v!==expected[i]))throw Error('published bytes differ from original');
    if((await api.list()).length!==0)throw Error('completed checkpoint metadata was not cleaned');
+   // Once the destination writer closes, transient checkpoint-cleanup failure
+   // must not report a failed publication or suppress the sender receipt.
+   let failCleanupOnce=true;const cleanupId='7123456789abcdef01234567';
+   const cleanupEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB};
+   cleanupEnv.__stagingTestHooks={beforeRemoveMeta:id=>{if(id===cleanupId&&failCleanupOnce){failCleanupOnce=false;throw Error('synthetic transient metadata cleanup failure');}}};
+   const cleanupApi=await DeviceBridgeStaging.createAPI(cleanupEnv);
+   const cleanupStage=await cleanupApi.create({id:cleanupId,peer,room,name:'cleanup-retry.bin',size:expected.length},{checkpointBytes:expected.length});
+   await cleanupApi.append(cleanupStage,expected);
+   const cleanupTarget=await targetDir.getFileHandle('cleanup-retry-published.bin',{create:true});
+   const cleanupResult=await cleanupApi.publish(cleanupStage,cleanupTarget);
+   const cleanupFile=await cleanupTarget.getFile();
+   if(cleanupResult.bytes!==expected.length||cleanupFile.size!==expected.length)throw Error('transient metadata cleanup changed successful publication');
+   if((await cleanupApi.list()).some(row=>row.id===cleanupId))throw Error('transient metadata cleanup left a stale checkpoint');
    const retryId='7123456789abcdef01234567',retryStage=await api.create({id:retryId,peer,room,name:'retry-publication.bin',size:expected.length},{checkpointBytes:expected.length});
    await api.append(retryStage,expected);
    let failedWrites=0,abortedDestination=false;
