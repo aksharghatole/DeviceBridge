@@ -116,9 +116,12 @@
    try{
     const dir=await directory(false),known=new Set(validRows.map(row=>row.id));
     const grace=Number.isFinite(env.__stagingOrphanGraceMs)?Math.max(0,env.__stagingOrphanGraceMs):TTL;
-    let scanned=0;
-    for await(const [name,handle] of dir.entries()){
-     if(++scanned>MAX_ORPHAN_SCAN)break;
+    let scanned=0;const entries=dir.entries()[Symbol.asyncIterator]();
+    // A for-await loop pulls one extra item before its body can enforce the cap.
+    // Drive the iterator manually so even the directory read itself is bounded.
+    while(scanned<MAX_ORPHAN_SCAN){
+     const next=await entries.next();if(next.done)break;
+     scanned++;const [name,handle]=next.value;
      if(handle.kind!=='file'||!name.endsWith('.part'))continue;
      const id=name.slice(0,-5);if(known.has(id))continue;
      try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
