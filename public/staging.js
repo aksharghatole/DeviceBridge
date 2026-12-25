@@ -119,12 +119,17 @@
     let scanned=0;const entries=dir.entries()[Symbol.asyncIterator]();
     // A for-await loop pulls one extra item before its body can enforce the cap.
     // Drive the iterator manually so even the directory read itself is bounded.
-    while(scanned<MAX_ORPHAN_SCAN){
-     const next=await entries.next();if(next.done)break;
-     scanned++;const [name,handle]=next.value;
-     if(handle.kind!=='file'||!name.endsWith('.part'))continue;
-     const id=name.slice(0,-5);if(known.has(id))continue;
-     try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
+    try{
+     while(scanned<MAX_ORPHAN_SCAN){
+      const next=await entries.next();if(next.done)break;
+      scanned++;const [name,handle]=next.value;
+      if(handle.kind!=='file'||!name.endsWith('.part'))continue;
+      const id=name.slice(0,-5);if(known.has(id))continue;
+      try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
+     }
+    }finally{
+     // Release the directory iterator when the safety budget stops the scan early.
+     try{await entries.return?.();}catch{}
     }
    }catch{}
    return validRows.filter(row=>row.bytes>0).map(({id,peer,room,name,size,bytes,crc,expires,updated})=>({id,peer,room,name,size,bytes,crc,expires,updated}));
