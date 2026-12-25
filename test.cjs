@@ -117,3 +117,46 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
  assert.equal(retry.successes,1);
  assert.equal(retry.events.filter(x=>x==='ack').length,1);
 });
+
+
+test('disk receive discards OPFS staging created after cancellation',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('async function chooseDisk('),source.indexOf('function armReceive('));
+ let resolveCreate,discarded=0,writers=0,begun=0;
+ const stage={meta:{id:'transfer'}};
+ const api={create:()=>new Promise(resolve=>{resolveCreate=resolve;}),discard:async value=>{assert.equal(value,stage);discarded++;}};
+ const handle={createWritable:async()=>{writers++;return {abort:async()=>{}};}};
+ const r={id:'transfer',name:'large.bin',size:2*1024*1024,picking:false};
+ const p={receiving:r};
+ const context={p,r,window:{showSaveFilePicker:async()=>handle,DeviceBridgeStaging:{createAPI:async()=>api}},MAX:1024*1024,
+  clearTimeout(){},beginReceive(){begun++;},notice(message){throw Error(message);}};
+ const run=require('node:vm').runInNewContext('const MAX_LIMIT=MAX;'+fn+';chooseDisk(p,r)',{...context,MAX:1024*1024});
+ while(!resolveCreate)await Promise.resolve();
+ p.receiving=null;
+ resolveCreate(stage);
+ await run;
+ assert.equal(discarded,1);
+ assert.equal(writers,0);
+ assert.equal(begun,0);
+});
+
+
+test('disk receive does not initialize OPFS staging after cancellation during API setup',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('async function chooseDisk('),source.indexOf('function armReceive('));
+ let resolveApi,creates=0,writers=0,begun=0;
+ const api={create:async()=>{creates++;return {meta:{id:'transfer'}};},discard:async()=>{}};
+ const handle={createWritable:async()=>{writers++;return {abort:async()=>{}};}};
+ const r={id:'transfer',name:'large.bin',size:2*1024*1024,picking:false};
+ const p={receiving:r};
+ const context={p,r,window:{showSaveFilePicker:async()=>handle,DeviceBridgeStaging:{createAPI:()=>new Promise(resolve=>{resolveApi=resolve;})}},MAX:1024*1024,
+  clearTimeout(){},beginReceive(){begun++;},notice(message){throw Error(message);}};
+ const run=require('node:vm').runInNewContext('const MAX_LIMIT=MAX;'+fn+';chooseDisk(p,r)',{...context,MAX:1024*1024});
+ while(!resolveApi)await Promise.resolve();
+ p.receiving=null;
+ resolveApi(api);
+ await run;
+ assert.equal(creates,0);
+ assert.equal(writers,0);
+ assert.equal(begun,0);
+});
