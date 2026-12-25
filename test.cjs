@@ -146,3 +146,37 @@ test('receive cancellation waits for queued disk writes before releasing storage
   assert.equal(discards,kind==='stage'?1:0);
  }
 });
+
+
+test('staged disk receive acknowledges only after destination publication completes',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const handler=source.slice(source.indexOf("if(m.type==='end'"),source.indexOf("if(m.type==='ack'"));
+ let releaseWrites,releasePublish,flushes=0,publishes=0,acks=0,finished=0;
+ const writes=new Promise(resolve=>{releaseWrites=resolve;});
+ const published=new Promise(resolve=>{releasePublish=resolve;});
+ const r={id:'stage-end',accepted:true,bytes:4,size:4,integrity:false,written:4,
+  writeChain:writes,stage:{},stageApi:{
+   async flush(){flushes++;},
+   async publish(){publishes++;await published;}
+  },a:{}};
+ const p={receiving:r};
+ const context={m:{type:'end',id:r.id},r,p,clearTimeout(){},
+  abortReceive(_peer,_receive,reason){throw Error('unexpected receive abort: '+reason);},
+  fmt(bytes){return `${bytes} B`;},
+  finish(){finished++;},progress(){},recordFile(){},
+  send(_,message){if(message.type==='ack')acks++;}};
+ const completion=require('node:vm').runInNewContext('(async()=>{'+handler+'})()',context);
+ await completion;
+ assert.equal(acks,0);
+ releaseWrites();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(flushes,1);
+ assert.equal(publishes,1);
+ assert.equal(acks,0,'do not acknowledge before the destination is committed');
+ assert.equal(p.receiving,r);
+ releasePublish();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(acks,1);
+ assert.equal(finished,1);
+ assert.equal(p.receiving,null);
+});
