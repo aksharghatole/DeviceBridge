@@ -161,7 +161,7 @@ test('staged disk receive acknowledges only after destination publication comple
   },a:{}};
  const p={receiving:r};
  const context={m:{type:'end',id:r.id},r,p,clearTimeout(){},
-  abortReceive(){throw Error('unexpected receive abort');},
+  abortReceive(_peer,_receive,reason){throw Error('unexpected receive abort: '+reason);},
   finish(){finished++;},progress(){},recordFile(){},
   send(_,message){if(message.type==='ack')acks++;}};
  const completion=require('node:vm').runInNewContext('(async()=>{'+handler+'})()',context);
