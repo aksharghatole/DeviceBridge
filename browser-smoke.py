@@ -140,6 +140,10 @@ try:
    const sweepEnv={navigator:globalThis.navigator,indexedDB:globalThis.indexedDB,__stagingOrphanGraceMs:0},sweepApi=await DeviceBridgeStaging.createAPI(sweepEnv);
    await sweepApi.list();let orphanRetained=true;try{await stagingDir.getFileHandle(orphanId+'.part');}catch{orphanRetained=false;}
    if(orphanRetained)throw Error('unindexed OPFS partial survived orphan sweep');
+   let scannedEntries=0;const boundedDir={entries:async function*(){for(let i=0;i<400;i++){scannedEntries++;yield ['unrelated-'+i+'.tmp',{kind:'file'}];}},removeEntry:async()=>{}};
+   const boundedEnv={navigator:{storage:{getDirectory:async()=>({getDirectoryHandle:async()=>boundedDir})}},indexedDB:globalThis.indexedDB};
+   const boundedApi=await DeviceBridgeStaging.createAPI(boundedEnv);await boundedApi.list();
+   if(scannedEntries!==256)throw Error('orphan cleanup scan was not capped at 256 entries: '+scannedEntries);
    return {committed:first.bytes,resumed:128*1024,published:result.bytes,crc:result.crc,wrongPeerRejected:wrongPeer,tamperedPrefixRejected:mismatch,expiredCheckpointPurged:!expiredFile,orphanPartialPurged:!orphanRetained,cleanup:(await api.list()).length===0};
   }""")
   assert staging_result['wrongPeerRejected'] and staging_result['tamperedPrefixRejected'] and staging_result['expiredCheckpointPurged'] and staging_result['orphanPartialPurged'] and staging_result['cleanup']

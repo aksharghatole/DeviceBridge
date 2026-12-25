@@ -1,7 +1,7 @@
 'use strict';
 (() => {
  const DB='DeviceBridgeStaging',STORE='checkpoints',DIR='devicebridge-staging-v1';
- const MAX=1024*1024*1024,DEFAULT_STEP=1024*1024,TTL=5*60*1000,CHUNK=1024*1024;
+ const MAX=1024*1024*1024,DEFAULT_STEP=1024*1024,TTL=5*60*1000,CHUNK=1024*1024,MAX_ORPHAN_SCAN=256;
  const table=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?(c>>>1)^0xedb88320:c>>>1;return c>>>0;});
  function crcChunk(crc,bytes){for(const b of new Uint8Array(bytes))crc=(crc>>>8)^table[(crc^b)&255];return crc>>>0;}
  const hex=crc=>((crc^0xffffffff)>>>0).toString(16).padStart(8,'0');
@@ -116,7 +116,12 @@
    try{
     const dir=await directory(false),known=new Set(validRows.map(row=>row.id));
     const grace=Number.isFinite(env.__stagingOrphanGraceMs)?Math.max(0,env.__stagingOrphanGraceMs):TTL;
-    for await(const [name,handle] of dir.entries()){
+    let scanned=0;const entries=dir.entries()[Symbol.asyncIterator]();
+    // A for-await loop pulls one extra item before its body can enforce the cap.
+    // Drive the iterator manually so even the directory read itself is bounded.
+    while(scanned<MAX_ORPHAN_SCAN){
+     const next=await entries.next();if(next.done)break;
+     scanned++;const [name,handle]=next.value;
      if(handle.kind!=='file'||!name.endsWith('.part'))continue;
      const id=name.slice(0,-5);if(known.has(id))continue;
      try{const file=await handle.getFile();if(Number.isFinite(file.lastModified)&&now-file.lastModified>=grace)await dir.removeEntry(name);}catch{}
