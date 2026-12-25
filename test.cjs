@@ -54,13 +54,13 @@ test('interrupted direct-to-disk receive cleans up even when writer abort fails'
   const p={receiving:r};
   const ctx={p,r,clearTimeout(){},deleteLocalRecovery(){deletions++},send(_,message){sent.push(message.type)},finish(_,reason){finished++;assert.equal(reason,'Disconnected')}};
   require('node:vm').runInNewContext(fn+';abortReceive(p,r,"Disconnected");abortReceive(p,r,"Disconnected")',ctx);
-  await Promise.resolve();assert.equal(p.receiving,null);assert.equal(r.aborted,true);assert.equal(r.chunks.length,0);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(p.receiving,null);assert.equal(r.aborted,true);assert.equal(r.chunks.length,0);
   assert.equal(aborts,1);assert.equal(deletions,1);assert.equal(finished,1);assert.deepEqual(sent,['cancel']);
  }
 });
 
 
-test('direct-to-disk cancellation and peer disconnect abort writers exactly once',()=>{
+test('direct-to-disk cancellation and peer disconnect abort writers exactly once',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
  const abortFn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
  const failFn=source.slice(source.indexOf('function fail('),source.indexOf('async function stream('));
@@ -73,6 +73,7 @@ test('direct-to-disk cancellation and peer disconnect abort writers exactly once
    send(){throw Error('disconnect cleanup must not signal a dead peer');},finish(_,reason){finishes.push(reason);},
    stopWatch(){},stopScreen(){},recoverSend(){},keepCheckpoint:()=>false,updateButtons(){}};
   vm.runInNewContext(abortFn+';'+failFn+(mode==='cancel'?';abortReceive(p,r,"Cancelled")':';fail(p,"Peer disconnected")'),context);
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(p.receiving,null);
   assert.equal(r.aborted,true);
   assert.equal(r.chunks.length,0);
@@ -101,7 +102,7 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
    progress(){},recordFile(){},fmt:()=> '4 B',send(_,message){events.push(message.type);},
   };
   await vm.runInNewContext(abortFn+';async function handleEnd(){'+endBlock+'};handleEnd()',context);
-  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
   return {p,r,events,aborts,successes,failures};
  }
  const failed=await run(true);
@@ -116,4 +117,32 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
  assert.equal(retry.aborts,0);
  assert.equal(retry.successes,1);
  assert.equal(retry.events.filter(x=>x==='ack').length,1);
+});
+
+
+test('receive cancellation waits for queued disk writes before releasing storage',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
+ const vm=require('node:vm');
+ for(const kind of ['writer','stage']){
+  let releaseWrite,aborts=0,discards=0,finishes=0;
+  const pending=new Promise(resolve=>{releaseWrite=resolve;});
+  const r={id:'pending',persist:false,chunks:[],writeChain:pending,a:{},
+   writer:kind==='writer'?{abort(){aborts++;return Promise.resolve();}}:null,
+   stage:kind==='stage'?{}:null,
+   stageApi:kind==='stage'?{discard(){discards++;return Promise.resolve();}}:null};
+  const p={receiving:r};
+  const context={p,r,clearTimeout(){},deleteLocalRecovery(){},send(){},finish(){finishes++;}};
+  vm.runInNewContext(fn+';abortReceive(p,r,"Cancelled")',context);
+  assert.equal(p.receiving,null);
+  assert.equal(r.aborted,true);
+  assert.equal(finishes,1);
+  assert.equal(aborts,0);
+  assert.equal(discards,0);
+  releaseWrite();
+  await pending;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(aborts,kind==='writer'?1:0);
+  assert.equal(discards,kind==='stage'?1:0);
+ }
 });
