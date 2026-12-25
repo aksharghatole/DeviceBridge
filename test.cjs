@@ -164,7 +164,8 @@ test('staged disk receive acknowledges only after destination publication comple
   abortReceive(){throw Error('unexpected receive abort');},
   finish(){finished++;},progress(){},recordFile(){},
   send(_,message){if(message.type==='ack')acks++;}};
- require('node:vm').runInNewContext(handler,context);
+ const completion=require('node:vm').runInNewContext('(async()=>{'+handler+'})()',context);
+ await completion;
  assert.equal(acks,0);
  releaseWrites();
  await new Promise(resolve=>setImmediate(resolve));
