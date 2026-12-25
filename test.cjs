@@ -117,3 +117,31 @@ test('failed disk writer close sends no delivery receipt and a fresh retry can c
  assert.equal(retry.successes,1);
  assert.equal(retry.events.filter(x=>x==='ack').length,1);
 });
+
+
+test('receive cancellation waits for queued disk writes before releasing storage',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'public/app.js'),'utf8');
+ const fn=source.slice(source.indexOf('function abortReceive('),source.indexOf('function beginReceive('));
+ const vm=require('node:vm');
+ for(const kind of ['writer','stage']){
+  let releaseWrite,aborts=0,discards=0,finishes=0;
+  const pending=new Promise(resolve=>{releaseWrite=resolve;});
+  const r={id:'pending',persist:false,chunks:[],writeChain:pending,a:{},
+   writer:kind==='writer'?{abort(){aborts++;return Promise.resolve();}}:null,
+   stage:kind==='stage'?{}:null,
+   stageApi:kind==='stage'?{discard(){discards++;return Promise.resolve();}}:null};
+  const p={receiving:r};
+  const context={p,r,clearTimeout(){},deleteLocalRecovery(){},send(){},finish(){finishes++;}};
+  vm.runInNewContext(fn+';abortReceive(p,r,"Cancelled")',context);
+  assert.equal(p.receiving,null);
+  assert.equal(r.aborted,true);
+  assert.equal(finishes,1);
+  assert.equal(aborts,0);
+  assert.equal(discards,0);
+  releaseWrite();
+  await pending;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(aborts,kind==='writer'?1:0);
+  assert.equal(discards,kind==='stage'?1:0);
+ }
+});
